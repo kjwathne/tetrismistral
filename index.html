@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Glade Tetris 🌈</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    font-family: 'Segoe UI', 'Trebuchet MS', system-ui, sans-serif;
+    background: linear-gradient(135deg, #FF9A8B 0%, #FF6A88 25%, #FF99AC 45%, #A18CD1 70%, #84FAB0 100%);
+    background-size: 300% 300%;
+    animation: bgfloat 18s ease infinite;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    overflow: hidden;
+  }
+  @keyframes bgfloat {
+    0% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
+  }
+  .wrap {
+    display: flex;
+    gap: 24px;
+    align-items: stretch;
+    padding: 24px;
+    border-radius: 28px;
+    background: rgba(255,255,255,0.28);
+    box-shadow: 0 20px 60px rgba(80, 20, 90, 0.35), inset 0 0 0 2px rgba(255,255,255,0.5);
+    backdrop-filter: blur(10px);
+  }
+  .side {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    width: 170px;
+  }
+  .card {
+    background: rgba(255,255,255,0.75);
+    border-radius: 18px;
+    padding: 12px 16px;
+    text-align: center;
+    box-shadow: 0 6px 16px rgba(90, 30, 100, 0.15);
+  }
+  .card h3 {
+    font-size: 12px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: #8a4baf;
+    margin-bottom: 6px;
+  }
+  .card .val {
+    font-size: 26px;
+    font-weight: 800;
+    color: #ff4f9a;
+  }
+  canvas {
+    display: block;
+    border-radius: 18px;
+  }
+  #board {
+    background: rgba(40, 20, 60, 0.88);
+    box-shadow: inset 0 0 0 3px rgba(255,255,255,0.25), 0 10px 30px rgba(60, 10, 80, 0.4);
+  }
+  .preview {
+    background: rgba(255,255,255,0.6);
+    margin: 0 auto;
+  }
+  .keys {
+    font-size: 12px;
+    color: #5b3a7a;
+    line-height: 1.9;
+  }
+  .keys b {
+    background: #fff0f7;
+    border: 1px solid #ffb3d1;
+    border-radius: 6px;
+    padding: 1px 7px;
+    font-size: 11px;
+    color: #d63384;
+  }
+  .overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    background: rgba(30, 10, 50, 0.72);
+    border-radius: 18px;
+    color: #fff;
+    text-align: center;
+    z-index: 5;
+  }
+  .overlay h2 { font-size: 30px; text-shadow: 0 3px 10px rgba(0,0,0,0.4); }
+  .overlay p { font-size: 14px; opacity: 0.9; }
+  .btn {
+    cursor: pointer;
+    border: none;
+    border-radius: 999px;
+    padding: 12px 34px;
+    font-size: 16px;
+    font-weight: 800;
+    font-family: inherit;
+    color: #fff;
+    background: linear-gradient(90deg, #FF6A88, #FFC3A0 60%, #FFD86F);
+    box-shadow: 0 8px 20px rgba(255, 100, 140, 0.45);
+    transition: transform 0.12s ease;
+  }
+  .btn:hover { transform: scale(1.06); }
+  .boardbox { position: relative; }
+  .hidden { display: none; }
+  @media (max-width: 700px) {
+    .wrap { flex-direction: column; align-items: center; }
+    .side { width: 100%; flex-direction: row; flex-wrap: wrap; justify-content: center; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="side">
+    <div class="card">
+      <h3>Neste</h3>
+      <canvas id="next" class="preview" width="110" height="110"></canvas>
+    </div>
+    <div class="card">
+      <h3>Lagret</h3>
+      <canvas id="hold" class="preview" width="110" height="110"></canvas>
+    </div>
+    <div class="card">
+      <h3>Poeng</h3>
+      <div class="val" id="score">0</div>
+    </div>
+    <div class="card">
+      <h3>Linjer</h3>
+      <div class="val" id="lines">0</div>
+    </div>
+    <div class="card">
+      <h3>Nivå</h3>
+      <div class="val" id="level">1</div>
+    </div>
+    <div class="card keys">
+      <b>←</b> <b>→</b> flytt &nbsp;<b>↑</b> roter<br>
+      <b>↓</b> senk &nbsp;<b>Mellomrom</b> dropp<br>
+      <b>C</b> lagre &nbsp;<b>P</b> pause
+    </div>
+  </div>
+
+  <div class="boardbox">
+    <canvas id="board" width="320" height="640"></canvas>
+    <div class="overlay" id="overlay">
+      <h2>Glade Tetris 🌈</h2>
+      <p>Bygg linjer, smil bredt!</p>
+      <button class="btn" id="startBtn">Start spillet ✨</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const COLS = 10, ROWS = 20, CELL = 32;
+const boardCv = document.getElementById('board');
+const ctx = boardCv.getContext('2d');
+const nextCv = document.getElementById('next');
+const nctx = nextCv.getContext('2d');
+const holdCv = document.getElementById('hold');
+const hctx = holdCv.getContext('2d');
+const overlay = document.getElementById('overlay');
+
+const COLORS = {
+  I: '#22D3EE', O: '#FDE047', T: '#C084FC',
+  S: '#4ADE80', Z: '#FB7185', J: '#60A5FA', L: '#FB923C'
+};
+
+const SHAPES = {
+  I: [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]],
+  O: [[1,1],[1,1]],
+  T: [[0,1,0],[1,1,1],[0,0,0]],
+  S: [[0,1,1],[1,1,0],[0,0,0]],
+  Z: [[1,1,0],[0,1,1],[0,0,0]],
+  J: [[1,0,0],[1,1,1],[0,0,0]],
+  L: [[0,0,1],[1,1,1],[0,0,0]]
+};
+
+const KICKS = [[0,0],[-1,0],[1,0],[0,-1],[-2,0],[2,0],[0,1]];
+
+let grid, cur, nextPiece, holdPiece, canHold;
+let score, lines, level, dropTimer, dropInterval, lastTime, raf;
+let state = 'idle'; // idle | playing | paused | over
+
+function emptyGrid() {
+  return Array.from({length: ROWS}, () => Array(COLS).fill(null));
+}
+
+function bag() {
+  const keys = Object.keys(SHAPES);
+  for (let i = keys.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [keys[i], keys[j]] = [keys[j], keys[i]];
+  }
+  return keys;
+}
+let bagQueue = [];
+
+function drawFromBag() {
+  if (bagQueue.length === 0) bagQueue = bag();
+  return bagQueue.pop();
+}
+
+function makePiece(key) {
+  const m = SHAPES[key].map(r => r.slice());
+  return { key, m, x: Math.floor((COLS - m[0].length) / 2), y: key === 'I' ? -1 : 0 };
+}
+
+function collide(p, ox = 0, oy = 0, mat = null) {
+  const m = mat || p.m;
+  for (let r = 0; r < m.length; r++) {
+    for (let c = 0; c < m[r].length; c++) {
+      if (!m[r][c]) continue;
+      const x = p.x + c + ox, y = p.y + r + oy;
+      if (x < 0 || x >= COLS || y >= ROWS) return true;
+      if (y >= 0 && grid[y][x]) return true;
+    }
+  }
+  return false;
+}
+
+function rotate(m, dir) {
+  const N = m.length;
+  const res = Array.from({length: N}, () => Array(N).fill(0));
+  for (let r = 0; r < N; r++)
+    for (let c = 0; c < N; c++)
+      res[c][N - 1 - r] = dir > 0 ? m[r][c] : m[N - 1 - c][r];
+  return res;
+}
+
+function tryRotate(dir) {
+  if (!cur || cur.key === 'O') return;
+  const rm = rotate(cur.m, dir);
+  for (const [dx, dy] of KICKS) {
+    if (!collide(cur, dx, dy, rm)) {
+      cur.m = rm;
+      cur.x += dx;
+      cur.y += dy;
+      return;
+    }
+  }
+}
+
+function move(dx) {
+  if (cur && !collide(cur, dx, 0)) cur.x += dx;
+}
+
+function softDrop() {
+  if (!cur) return;
+  if (!collide(cur, 0, 1)) { cur.y++; score += 1; updateHud(); }
+  else lock();
+}
+
+function hardDrop() {
+  if (!cur) return;
+  let d = 0;
+  while (!collide(cur, 0, 1)) { cur.y++; d++; }
+  score += d * 2;
+  lock();
+}
+
+function doHold() {
+  if (!cur || !canHold) return;
+  const k = cur.key;
+  if (holdPiece) {
+    cur = makePiece(holdPiece);
+  } else {
+    cur = makePiece(drawFromBag());
+  }
+  holdPiece = k;
+  canHold = false;
+  if (collide(cur, 0, 0)) gameOver();
+  drawHold();
+}
+
+function lock() {
+  for (let r = 0; r < cur.m.length; r++)
+    for (let c = 0; c < cur.m[r].length; c++)
+      if (cur.m[r][c]) {
+        const y = cur.y + r, x = cur.x + c;
+        if (y < 0) { gameOver(); return; }
+        grid[y][x] = cur.key;
+      }
+  clearLines();
+  cur = makePiece(nextPiece);
+  nextPiece = drawFromBag();
+  canHold = true;
+  drawNext();
+  if (collide(cur, 0, 0)) gameOver();
+}
+
+function clearLines() {
+  let n = 0;
+  for (let r = ROWS - 1; r >= 0; r--) {
+    if (grid[r].every(v => v)) {
+      grid.splice(r, 1);
+      grid.unshift(Array(COLS).fill(null));
+      n++;
+      r++;
+    }
+  }
+  if (n > 0) {
+    const pts = [0, 100, 300, 500, 800][n] * level;
+    score += pts;
+    lines += n;
+    const nl = Math.floor(lines / 10) + 1;
+    if (nl > level) level = nl;
+    dropInterval = Math.max(80, 800 - (level - 1) * 65);
+    updateHud();
+  }
+}
+
+function updateHud() {
+  document.getElementById('score').textContent = score;
+  document.getElementById('lines').textContent = lines;
+  document.getElementById('level').textContent = level;
+}
+
+function roundRect(c, x, y, w, h, r) {
+  c.beginPath();
+  c.moveTo(x + r, y);
+  c.arcTo(x + w, y, x + w, y + h, r);
+  c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r);
+  c.arcTo(x, y, x + w, y, r);
+  c.closePath();
+}
+
+function drawCell(c, x, y, key, size = CELL, pad = 2) {
+  const px = x * size + pad, py = y * size + pad, s = size - pad * 2;
+  const grad = c.createLinearGradient(px, py, px + s, py + s);
+  grad.addColorStop(0, lighten(COLORS[key], 0.35));
+  grad.addColorStop(1, COLORS[key]);
+  c.fillStyle = grad;
+  roundRect(c, px, py, s, s, 7);
+  c.fill();
+  c.fillStyle = 'rgba(255,255,255,0.45)';
+  roundRect(c, px + 4, py + 4, s - 8, (s - 8) * 0.35, 5);
+  c.fill();
+}
+
+function lighten(hex, amt) {
+  const n = parseInt(hex.slice(1), 16);
+  let r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  r = Math.min(255, Math.round(r + (255 - r) * amt));
+  g = Math.min(255, Math.round(g + (255 - g) * amt));
+  b = Math.min(255, Math.round(b + (255 - b) * amt));
+  return `rgb(${r},${g},${b})`;
+}
+
+function drawBoard() {
+  ctx.clearRect(0, 0, boardCv.width, boardCv.height);
+  for (let r = 0; r < ROWS; r++)
+    for (let c = 0; c < COLS; c++)
+      if (grid[r][c]) drawCell(ctx, c, r, grid[r][c]);
+  if (cur) {
+    for (let r = 0; r < cur.m.length; r++)
+      for (let c = 0; c < cur.m[r].length; c++)
+        if (cur.m[r][c] && cur.y + r >= 0) drawCell(ctx, cur.x + c, cur.y + r, cur.key);
+  }
+}
+
+function drawMini(cv, c2, key) {
+  c2.clearRect(0, 0, cv.width, cv.height);
+  if (!key) return;
+  const m = SHAPES[key];
+  const size = 22;
+  let minR = 4, maxR = -1, minC = 4, maxC = -1;
+  for (let r = 0; r < m.length; r++)
+    for (let c = 0; c < m[r].length; c++)
+      if (m[r][c]) { minR = Math.min(minR, r); maxR = Math.max(maxR, r); minC = Math.min(minC, c); maxC = Math.max(maxC, c); }
+  const w = (maxC - minC + 1) * size, h = (maxR - minR + 1) * size;
+  const ox = (cv.width - w) / 2 / size - minC;
+  const oy = (cv.height - h) / 2 / size - minR;
+  for (let r = 0; r < m.length; r++)
+    for (let c = 0; c < m[r].length; c++)
+      if (m[r][c]) drawCell(c2, ox + c, oy + r, key, size, 2);
+}
+
+function drawNext() { drawMini(nextCv, nctx, nextPiece); }
+function drawHold() { drawMini(holdCv, hctx, holdPiece); }
+
+function loop(t) {
+  raf = requestAnimationFrame(loop);
+  if (state !== 'playing') return;
+  const dt = t - lastTime;
+  lastTime = t;
+  dropTimer += dt;
+  if (dropTimer > dropInterval) {
+    dropTimer = 0;
+    if (cur && !collide(cur, 0, 1)) cur.y++;
+    else lock();
+  }
+  drawBoard();
+}
+
+function startGame() {
+  grid = emptyGrid();
+  bagQueue = [];
+  score = 0; lines = 0; level = 1;
+  dropInterval = 800; dropTimer = 0; lastTime = 0;
+  cur = makePiece(drawFromBag());
+  nextPiece = drawFromBag();
+  holdPiece = null; canHold = true;
+  updateHud();
+  drawNext(); drawHold(); drawBoard();
+  overlay.classList.add('hidden');
+  state = 'playing';
+}
+
+function pauseToggle() {
+  if (state === 'playing') {
+    state = 'paused';
+    overlay.classList.remove('hidden');
+    overlay.querySelector('h2').textContent = 'Pause ☕';
+    overlay.querySelector('p').textContent = 'Ta deg en liten fargepause.';
+    overlay.querySelector('button').textContent = 'Fortsett ▶';
+  } else if (state === 'paused') {
+    state = 'playing';
+    overlay.classList.add('hidden');
+  }
+}
+
+function gameOver() {
+  state = 'over';
+  overlay.classList.remove('hidden');
+  overlay.querySelector('h2').textContent = 'Spill over! 🎈';
+  overlay.querySelector('p').textContent = `Du fikk ${score} poeng og ${lines} linjer!`;
+  overlay.querySelector('button').textContent = 'Spill igjen 🔄';
+}
+
+document.getElementById('startBtn').addEventListener('click', () => {
+  if (state === 'paused') pauseToggle();
+  else startGame();
+});
+
+document.addEventListener('keydown', e => {
+  if (['ArrowLeft','ArrowRight','ArrowDown','ArrowUp',' '].includes(e.key)) e.preventDefault();
+  if (state === 'idle' || state === 'over') {
+    if (e.key === 'Enter' || e.key === ' ') startGame();
+    return;
+  }
+  if (e.key === 'p' || e.key === 'P') { pauseToggle(); return; }
+  if (state !== 'playing') return;
+  switch (e.key) {
+    case 'ArrowLeft': move(-1); break;
+    case 'ArrowRight': move(1); break;
+    case 'ArrowDown': softDrop(); break;
+    case 'ArrowUp': case 'x': case 'X': tryRotate(1); break;
+    case 'z': case 'Z': tryRotate(-1); break;
+    case ' ': hardDrop(); break;
+    case 'c': case 'C': doHold(); break;
+  }
+  drawBoard();
+});
+
+grid = emptyGrid();
+score = 0; lines = 0; level = 1;
+updateHud();
+drawBoard();
+raf = requestAnimationFrame(loop);
+</script>
+</body>
+</html>
